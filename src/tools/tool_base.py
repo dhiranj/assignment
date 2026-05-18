@@ -1,22 +1,12 @@
 """
-Tool abstraction layer — has design issues and missing features.
+Tool abstraction layer with per-instance registry.
 """
 import time
 import inspect
-from typing import Any, Callable, Dict, Optional, get_type_hints
-from dataclasses import dataclass
-
-
-@dataclass
-class ToolResult:
-    success: bool
-    data: Any
-    error: Optional[str] = None
-    latency_ms: float = 0.0
+from typing import Any, Callable, Dict, Optional, List, get_type_hints
 
 
 class Tool:
-    """Wraps a callable as an agent tool."""
 
     def __init__(self, name: str, fn: Callable, description: str, parameters: dict):
         self.name = name
@@ -41,7 +31,7 @@ class Tool:
                 "name": self.name,
                 "description": self.description,
                 "parameters": self.parameters,
-            }
+            },
         }
 
     @property
@@ -52,20 +42,22 @@ class Tool:
 
 
 def tool(name: str = None, description: str = ""):
-    """Decorator to register a function as a tool."""
     def decorator(fn: Callable) -> Tool:
         tool_name = name or fn.__name__
         hints = get_type_hints(fn)
         sig = inspect.signature(fn)
-        properties = {}
-        required = []
+        properties: Dict[str, Dict[str, str]] = {}
+        required: List[str] = []
+
         for param_name, param in sig.parameters.items():
             if param_name == "self":
                 continue
             param_type = hints.get(param_name, str)
             json_type = {
-                str: "string", int: "integer",
-                float: "number", bool: "boolean"
+                str: "string",
+                int: "integer",
+                float: "number",
+                bool: "boolean",
             }.get(param_type, "string")
             properties[param_name] = {"type": json_type}
             if param.default is inspect.Parameter.empty:
@@ -81,20 +73,18 @@ def tool(name: str = None, description: str = ""):
 
 
 class ToolRegistry:
-    """Global tool registry.
 
-    BUG: _tools is a class variable — all instances share the same dict.
-    """
-    _tools: Dict[str, Tool] = {}
+    def __init__(self):
+        self._tools: Dict[str, Tool] = {}
 
-    def register(self, tool: Tool):
+    def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
 
     def get(self, name: str) -> Optional[Tool]:
         return self._tools.get(name)
 
-    def list_tools(self):
+    def list_tools(self) -> List[Tool]:
         return list(self._tools.values())
 
-    def clear(self):
+    def clear(self) -> None:
         self._tools.clear()
